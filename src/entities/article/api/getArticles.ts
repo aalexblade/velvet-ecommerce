@@ -1,8 +1,9 @@
-import { createSupabaseBrowserClient } from "@/shared/api/supabase/browserClient";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/api/supabase/database.types";
 import type { Article } from "../model/types";
 
 type ArticleRow = Database["public"]["Tables"]["articles"]["Row"];
+type AppSupabaseClient = SupabaseClient<Database>;
 
 function mapArticleFromRow(row: ArticleRow): Article {
   return {
@@ -13,9 +14,10 @@ function mapArticleFromRow(row: ArticleRow): Article {
   };
 }
 
-export const getArticles = async (): Promise<Article[]> => {
-  const supabase = createSupabaseBrowserClient();
-  const { data, error } = await supabase
+export const getArticles = async (
+  client: AppSupabaseClient,
+): Promise<Article[]> => {
+  const { data, error } = await client
     .from("articles")
     .select("*")
     .order("id", { ascending: true });
