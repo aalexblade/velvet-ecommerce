@@ -1,37 +1,15 @@
-"use client";
-
-import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
-import { getAboutContent } from "@/entities/about/client";
+import { getAboutContentServer } from "@/entities/about/server";
 import type { AboutSection } from "@/entities/about";
 
-export default function AboutPage() {
-  const [aboutSections, setAboutSections] = useState<AboutSection[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+export default async function AboutPage() {
+  let aboutSections: AboutSection[] = [];
 
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const data = await getAboutContent();
-        setAboutSections(data);
-      } catch (error) {
-        console.error("Помилка завантаження сторінки Про нас:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    fetchData();
-  }, []);
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white pt-36">
-        <Loader2 className="w-8 h-8 animate-spin text-[#C8205C]" />
-      </div>
-    );
+  try {
+    aboutSections = await getAboutContentServer();
+  } catch (error) {
+    console.error("Помилка завантаження сторінки Про нас:", error);
   }
 
   return (
