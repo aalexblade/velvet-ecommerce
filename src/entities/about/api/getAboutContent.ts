@@ -1,8 +1,13 @@
-import { createSupabaseBrowserClient } from "@/shared/api/supabase/browserClient";
-import type { Json, Tables } from "@/shared/api/supabase/database.types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type {
+  Database,
+  Json,
+  Tables,
+} from "@/shared/api/supabase/database.types";
 import type { AboutSection, AboutSectionContent } from "../model/types";
 
 type AboutPageRow = Tables<"about_page">;
+type AppSupabaseClient = SupabaseClient<Database>;
 
 function isStringArray(value: Json | undefined): value is string[] {
   return (
@@ -44,9 +49,10 @@ function mapAboutSection(row: AboutPageRow): AboutSection {
   };
 }
 
-export const getAboutContent = async (): Promise<AboutSection[]> => {
-  const supabase = createSupabaseBrowserClient();
-  const { data, error } = await supabase
+export const getAboutContent = async (
+  client: AppSupabaseClient,
+): Promise<AboutSection[]> => {
+  const { data, error } = await client
     .from("about_page")
     .select("*")
     .order("id", { ascending: true });
