@@ -1,37 +1,16 @@
-"use client";
-
-import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Loader2 } from "lucide-react";
-import { getArticles } from "@/entities/article/client";
+import { ArrowUpRight } from "lucide-react";
+import { getArticlesServer } from "@/entities/article/server";
 import type { Article } from "@/entities/article";
 
-export default function BlogPage() {
-  const [articles, setArticles] = useState<Article[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+export default async function BlogPage() {
+  let articles: Article[] = [];
 
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const data = await getArticles();
-        setArticles(data);
-      } catch (error) {
-        console.error("Помилка завантаження блогу:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    fetchData();
-  }, []);
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white pt-25">
-        <Loader2 className="w-8 h-8 animate-spin text-[#C8205C]" />
-      </div>
-    );
+  try {
+    articles = await getArticlesServer();
+  } catch (error) {
+    console.error("Помилка завантаження блогу:", error);
   }
 
   return (
@@ -65,7 +44,7 @@ export default function BlogPage() {
           {articles.map((post: Article) => (
             <article
               key={post.id}
-              className="group flex flex-col bg-white rounded-xl border border-zinc-100 shadow-2xs overflow-hidden hover:shadow-md transition-all duration-300 cursor-pointer"
+              className="group flex flex-col bg-white rounded-xl border border-zinc-100 shadow-2xs overflow-hidden hover:shadow-md transition-all duration-300"
             >
               {/* Вертикальний формат фото (3:4) */}
               <div className="relative aspect-3/4 w-full bg-zinc-100 overflow-hidden">
@@ -101,7 +80,7 @@ export default function BlogPage() {
                   </h3>
                 </div>
 
-                <div className="flex items-center gap-1.5 text-[#C8205C] group-hover:underline uppercase tracking-wider text-[10px] font-bold pt-1">
+                <div className="flex items-center gap-1.5 text-[#C8205C] uppercase tracking-wider text-[10px] font-bold pt-1">
                   <span>Читати статтю</span>
                   <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </div>
