@@ -254,6 +254,10 @@ export async function getProducts(
     }
   }
 
+  if (currentSlug && targetCategoryIds.length === 0) {
+    return { products: [], totalCount: 0, totalPages: 1 };
+  }
+
   const parsedMin =
     filters?.minPrice !== undefined && filters.minPrice !== ""
       ? Number(filters.minPrice)
@@ -277,30 +281,76 @@ export async function getProducts(
   const hasVariantFilter =
     cleanSizes.length > 0 || min !== undefined || max !== undefined;
 
-  const selectQuery = hasVariantFilter
-    ? `
-      *,
-      categories (id, slug, parent_id),
-      product_color_groups!inner (
-        *,
-        colors!fk_product_color_groups_colors (*),
-        product_images (*),
-        product_variants!inner (*)
-      )
-    `
-    : SELECT_QUERY;
+  let matchingProductIds: number[] | null = null;
+
+  if (hasVariantFilter) {
+    let variantQuery = supabase
+      .from("product_variants")
+      .select(
+        "product_id, color_group_id, product_color_groups!inner(product_id)",
+      );
+
+    if (cleanSizes.length > 0) {
+      variantQuery = variantQuery.in("size", cleanSizes);
+    }
+
+    if (min !== undefined) {
+      variantQuery = variantQuery.gte("price", min);
+    }
+
+    if (max !== undefined) {
+      variantQuery = variantQuery.lte("price", max);
+    }
+
+    const { data: matchingVariants, error: variantError } = await variantQuery;
+
+    if (variantError) {
+      console.error("Supabase variant filter failure details:", {
+        message: variantError.message,
+        details: variantError.details,
+        hint: variantError.hint,
+        code: variantError.code,
+        rawError: variantError,
+      });
+      return { products: [], totalCount: 0, totalPages: 1 };
+    }
+
+    const idSet = new Set<number>();
+    for (const row of matchingVariants ?? []) {
+      const groupProductId =
+        row.product_color_groups &&
+        typeof row.product_color_groups === "object" &&
+        "product_id" in row.product_color_groups &&
+        typeof row.product_color_groups.product_id === "number"
+          ? row.product_color_groups.product_id
+          : null;
+
+      const resolvedProductId =
+        typeof row.product_id === "number" ? row.product_id : groupProductId;
+
+      if (typeof resolvedProductId === "number") {
+        idSet.add(resolvedProductId);
+      }
+    }
+
+    if (idSet.size === 0) {
+      return { products: [], totalCount: 0, totalPages: 1 };
+    }
+
+    matchingProductIds = Array.from(idSet);
+  }
 
   let query = supabase
     .from("products")
-    .select(selectQuery, { count: "exact" })
+    .select(SELECT_QUERY, { count: "exact" })
     .eq("is_active", true);
 
-  if (currentSlug) {
-    if (targetCategoryIds.length > 0) {
-      query = query.in("category_id", targetCategoryIds);
-    } else {
-      return { products: [], totalCount: 0, totalPages: 1 };
-    }
+  if (matchingProductIds !== null) {
+    query = query.in("id", matchingProductIds);
+  }
+
+  if (currentSlug && targetCategoryIds.length > 0) {
+    query = query.in("category_id", targetCategoryIds);
   }
 
   if (filters?.search) {
@@ -317,18 +367,6 @@ export async function getProducts(
     }
   }
 
-  if (cleanSizes.length > 0) {
-    query = query.in("product_color_groups.product_variants.size", cleanSizes);
-  }
-
-  if (min !== undefined) {
-    query = query.gte("product_color_groups.product_variants.price", min);
-  }
-
-  if (max !== undefined) {
-    query = query.lte("product_color_groups.product_variants.price", max);
-  }
-
   if (filters?.sortBy === "newest") {
     query = query.order("created_at", { ascending: false });
   } else {
@@ -337,7 +375,6 @@ export async function getProducts(
 
   const requiresInMemoryPostProcess =
     Boolean(filters?.color) ||
-    (min !== undefined && max !== undefined) ||
     filters?.sortBy === "price_asc" ||
     filters?.sortBy === "price-asc" ||
     filters?.sortBy === "price_desc" ||
@@ -374,12 +411,6 @@ export async function getProducts(
       product.variants?.some(
         (v) => v.color && colors.includes(v.color.toLowerCase()),
       ),
-    );
-  }
-
-  if (min !== undefined && max !== undefined) {
-    products = products.filter((product) =>
-      product.variants?.some((v) => v.price >= min && v.price <= max),
     );
   }
 
