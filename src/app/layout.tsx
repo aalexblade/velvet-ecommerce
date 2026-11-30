@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { Manrope } from "next/font/google";
+import localFont from "next/font/local";
 import { Header } from "@/widgets/header";
 import { Footer } from "@/widgets/footer";
 import "./globals.css";
 
-const fontSans = Manrope({
-  subsets: ["latin", "cyrillic"],
+const fontSans = localFont({
+  src: "./fonts/Manrope-Variable.woff2",
   variable: "--font-sans",
+  display: "swap",
+  weight: "200 800",
 });
 
 export const metadata: Metadata = {
