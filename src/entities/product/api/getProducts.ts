@@ -43,6 +43,8 @@ const SELECT_QUERY = `
   )
 ` as const;
 
+const VARIANT_FILTER_PAGE_SIZE = 1000;
+
 type AppSupabaseClient = SupabaseClient<Database>;
 type ProductsSelectOptions = Parameters<
   ReturnType<AppSupabaseClient["from"]>["select"]
@@ -163,6 +165,82 @@ function mapDBProductToProduct(prod: ProductQueryRow): Product {
   };
 }
 
+interface VariantFilterParams {
+  sizes: string[];
+  minPrice?: number;
+  maxPrice?: number;
+}
+
+async function fetchMatchingProductIdsByVariantFilters(
+  supabase: AppSupabaseClient,
+  { sizes, minPrice, maxPrice }: VariantFilterParams,
+): Promise<{ productIds: number[]; hasError: boolean }> {
+  const idSet = new Set<number>();
+  let from = 0;
+
+  while (true) {
+    let variantQuery = supabase
+      .from("product_variants")
+      .select(
+        "id, product_id, color_group_id, product_color_groups!inner(product_id)",
+      )
+      .order("id", { ascending: true })
+      .range(from, from + VARIANT_FILTER_PAGE_SIZE - 1);
+
+    if (sizes.length > 0) {
+      variantQuery = variantQuery.in("size", sizes);
+    }
+
+    if (minPrice !== undefined) {
+      variantQuery = variantQuery.gte("price", minPrice);
+    }
+
+    if (maxPrice !== undefined) {
+      variantQuery = variantQuery.lte("price", maxPrice);
+    }
+
+    const { data: matchingVariants, error: variantError } = await variantQuery;
+
+    if (variantError) {
+      console.error("Supabase variant filter failure details:", {
+        message: variantError.message,
+        details: variantError.details,
+        hint: variantError.hint,
+        code: variantError.code,
+        rawError: variantError,
+      });
+      return { productIds: [], hasError: true };
+    }
+
+    const rows = matchingVariants ?? [];
+
+    for (const row of rows) {
+      const groupProductId =
+        row.product_color_groups &&
+        typeof row.product_color_groups === "object" &&
+        "product_id" in row.product_color_groups &&
+        typeof row.product_color_groups.product_id === "number"
+          ? row.product_color_groups.product_id
+          : null;
+
+      const resolvedProductId =
+        typeof row.product_id === "number" ? row.product_id : groupProductId;
+
+      if (typeof resolvedProductId === "number") {
+        idSet.add(resolvedProductId);
+      }
+    }
+
+    if (rows.length < VARIANT_FILTER_PAGE_SIZE) {
+      break;
+    }
+
+    from += VARIANT_FILTER_PAGE_SIZE;
+  }
+
+  return { productIds: Array.from(idSet), hasError: false };
+}
+
 export async function getBestsellers(): Promise<Product[]> {
   const supabase = await createSupabaseServerClient();
 
@@ -262,60 +340,18 @@ export async function getProducts(
   let matchingProductIds: number[] | null = null;
 
   if (hasVariantFilter) {
-    let variantQuery = supabase
-      .from("product_variants")
-      .select(
-        "product_id, color_group_id, product_color_groups!inner(product_id)",
-      );
-
-    if (cleanSizes.length > 0) {
-      variantQuery = variantQuery.in("size", cleanSizes);
-    }
-
-    if (min !== undefined) {
-      variantQuery = variantQuery.gte("price", min);
-    }
-
-    if (max !== undefined) {
-      variantQuery = variantQuery.lte("price", max);
-    }
-
-    const { data: matchingVariants, error: variantError } = await variantQuery;
-
-    if (variantError) {
-      console.error("Supabase variant filter failure details:", {
-        message: variantError.message,
-        details: variantError.details,
-        hint: variantError.hint,
-        code: variantError.code,
-        rawError: variantError,
+    const { productIds, hasError } =
+      await fetchMatchingProductIdsByVariantFilters(supabase, {
+        sizes: cleanSizes,
+        minPrice: min,
+        maxPrice: max,
       });
+
+    if (hasError || productIds.length === 0) {
       return { products: [], totalCount: 0, totalPages: 1 };
     }
 
-    const idSet = new Set<number>();
-    for (const row of matchingVariants ?? []) {
-      const groupProductId =
-        row.product_color_groups &&
-        typeof row.product_color_groups === "object" &&
-        "product_id" in row.product_color_groups &&
-        typeof row.product_color_groups.product_id === "number"
-          ? row.product_color_groups.product_id
-          : null;
-
-      const resolvedProductId =
-        typeof row.product_id === "number" ? row.product_id : groupProductId;
-
-      if (typeof resolvedProductId === "number") {
-        idSet.add(resolvedProductId);
-      }
-    }
-
-    if (idSet.size === 0) {
-      return { products: [], totalCount: 0, totalPages: 1 };
-    }
-
-    matchingProductIds = Array.from(idSet);
+    matchingProductIds = productIds;
   }
 
   let query = createProductsQuery(supabase, { count: "exact" }).eq(
