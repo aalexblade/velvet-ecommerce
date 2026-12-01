@@ -1,6 +1,7 @@
+import type { QueryData, SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/shared/api/supabase/serverClient";
-import type { Tables } from "@/shared/api/supabase/database.types";
-import {
+import type { Database } from "@/shared/api/supabase/database.types";
+import type {
   Product,
   ProductColorGroup,
   ProductVariant,
@@ -25,51 +26,41 @@ export interface ProductFilters {
   collection?: string | string[];
 }
 
-type ColorRow = Tables<"colors">;
-type ProductImageRow = Tables<"product_images">;
-type ProductVariantRow = Tables<"product_variants">;
-type ProductColorGroupRow = Tables<"product_color_groups">;
-type CategoryRow = Tables<"categories">;
-type ProductRow = Tables<"products">;
-
-type ProductColorGroupQueryRow = ProductColorGroupRow & {
-  colors: ColorRow | null;
-  product_images: ProductImageRow[];
-  product_variants: ProductVariantRow[];
-};
-
-type ProductQueryRow = ProductRow & {
-  categories: Pick<CategoryRow, "id" | "slug" | "parent_id"> | null;
-  product_color_groups: ProductColorGroupQueryRow[];
-};
-
 export interface GetProductsResult {
   products: Product[];
   totalCount: number;
   totalPages: number;
 }
 
-function isProductQueryRow(item: unknown): item is ProductQueryRow {
-  if (!item || typeof item !== "object") {
-    return false;
-  }
+const SELECT_QUERY = `
+  *,
+  categories (id, slug, parent_id),
+  product_color_groups (
+    *,
+    colors!fk_product_color_groups_colors (*),
+    product_images (*),
+    product_variants (*)
+  )
+` as const;
 
-  const candidate = item as Record<string, unknown>;
-  return (
-    typeof candidate.id === "number" &&
-    typeof candidate.title === "string" &&
-    typeof candidate.is_active === "boolean" &&
-    typeof candidate.created_at === "string"
-  );
+type AppSupabaseClient = SupabaseClient<Database>;
+type ProductsSelectOptions = Parameters<
+  ReturnType<AppSupabaseClient["from"]>["select"]
+>[1];
+
+function createProductsQuery(
+  supabase: AppSupabaseClient,
+  options?: ProductsSelectOptions,
+) {
+  return options
+    ? supabase.from("products").select(SELECT_QUERY, options)
+    : supabase.from("products").select(SELECT_QUERY);
 }
 
-function normalizeQueryRows(rows: unknown[] | null): ProductQueryRow[] {
-  if (!rows) {
-    return [];
-  }
-
-  return rows.filter(isProductQueryRow);
-}
+type ProductsQuery = ReturnType<typeof createProductsQuery>;
+type ProductQueryRow = QueryData<ProductsQuery>[number];
+type ProductColorGroupQueryRow =
+  ProductQueryRow["product_color_groups"][number];
 
 function mapColorGroupToDomain(
   group: ProductColorGroupQueryRow,
@@ -172,23 +163,10 @@ function mapDBProductToProduct(prod: ProductQueryRow): Product {
   };
 }
 
-const SELECT_QUERY = `
-  *,
-  categories (id, slug, parent_id),
-  product_color_groups (
-    *,
-    colors!fk_product_color_groups_colors (*),
-    product_images (*),
-    product_variants (*)
-  )
-`;
-
 export async function getBestsellers(): Promise<Product[]> {
   const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase
-    .from("products")
-    .select(SELECT_QUERY)
+  const { data, error } = await createProductsQuery(supabase)
     .in("id", [1, 2, 3, 4])
     .eq("is_active", true)
     .order("id", { ascending: true });
@@ -204,7 +182,7 @@ export async function getBestsellers(): Promise<Product[]> {
     return [];
   }
 
-  return normalizeQueryRows(data).map(mapDBProductToProduct);
+  return data.map(mapDBProductToProduct);
 }
 
 export async function getProducts(
@@ -340,10 +318,10 @@ export async function getProducts(
     matchingProductIds = Array.from(idSet);
   }
 
-  let query = supabase
-    .from("products")
-    .select(SELECT_QUERY, { count: "exact" })
-    .eq("is_active", true);
+  let query = createProductsQuery(supabase, { count: "exact" }).eq(
+    "is_active",
+    true,
+  );
 
   if (matchingProductIds !== null) {
     query = query.in("id", matchingProductIds);
@@ -400,7 +378,7 @@ export async function getProducts(
     return { products: [], totalCount: 0, totalPages: 1 };
   }
 
-  let products: Product[] = normalizeQueryRows(data).map(mapDBProductToProduct);
+  let products: Product[] = data.map(mapDBProductToProduct);
 
   if (filters?.color) {
     const colors = Array.isArray(filters.color)
