@@ -25,7 +25,7 @@ export async function createOrder(
     ...item,
   }));
 
-  // 3. Вставляємо всі товари пакетом (bulk insert) у таблицю order_items
+  // 3. Вставляємо всі товари пакетом (bulk insert) у таблицю order_items_
   const { error: itemsError } = await supabase
     .from("order_items")
     .insert(itemsWithOrderId);
