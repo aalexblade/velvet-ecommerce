@@ -44,8 +44,31 @@ const SELECT_QUERY = `
 ` as const;
 
 const VARIANT_FILTER_PAGE_SIZE = 1000;
+const POPULAR_ORDER_STATUSES = ["new", "processing", "shipped"] as const;
+
+interface ProductSalesCountRow {
+  product_id: number;
+  sold_quantity: number | string;
+}
+
+type ProductSalesRpcFunctions = {
+  get_products_sales_counts: {
+    Args: {
+      p_statuses: string[];
+    };
+    Returns: ProductSalesCountRow[];
+  };
+};
 
 type AppSupabaseClient = SupabaseClient<Database>;
+type SupabaseWithSalesRpc = SupabaseClient<
+  Omit<Database, "public"> & {
+    public: Omit<Database["public"], "Functions"> & {
+      Functions: ProductSalesRpcFunctions;
+    };
+  }
+>;
+
 type ProductsSelectOptions = Parameters<
   ReturnType<AppSupabaseClient["from"]>["select"]
 >[1];
@@ -239,6 +262,35 @@ async function fetchMatchingProductIdsByVariantFilters(
   }
 
   return { productIds: Array.from(idSet), hasError: false };
+}
+
+async function fetchProductSalesMap(supabase: AppSupabaseClient) {
+  const salesMap = new Map<number, number>();
+  const rpcSupabase: SupabaseWithSalesRpc = supabase;
+
+  const { data, error } = await rpcSupabase.rpc("get_products_sales_counts", {
+    p_statuses: [...POPULAR_ORDER_STATUSES],
+  });
+
+  if (error) {
+    console.error("Supabase get_products_sales_counts failure details:", {
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+      code: error.code,
+      rawError: error,
+    });
+    return salesMap;
+  }
+
+  for (const row of data ?? []) {
+    const sold = Number(row.sold_quantity);
+    if (typeof row.product_id === "number" && !Number.isNaN(sold)) {
+      salesMap.set(row.product_id, sold);
+    }
+  }
+
+  return salesMap;
 }
 
 export async function getBestsellers(): Promise<Product[]> {
@@ -443,22 +495,25 @@ export async function getProducts(
         return minB - minA;
       });
     } else if (sort === "popular") {
+      const salesMap = await fetchProductSalesMap(supabase);
+
       products.sort((a, b) => {
-        const stockA = (a.variants || []).reduce(
-          (acc, v) => acc + (v.stock ?? 0),
-          0,
-        );
-        const stockB = (b.variants || []).reduce(
-          (acc, v) => acc + (v.stock ?? 0),
-          0,
-        );
-        if (stockB !== stockA) {
-          return stockB - stockA;
+        const soldA = salesMap.get(a.id) ?? 0;
+        const soldB = salesMap.get(b.id) ?? 0;
+
+        if (soldB !== soldA) {
+          return soldB - soldA;
         }
-        return (
+
+        const dateDiff =
           new Date(b.created_at || 0).getTime() -
-          new Date(a.created_at || 0).getTime()
-        );
+          new Date(a.created_at || 0).getTime();
+
+        if (dateDiff !== 0) {
+          return dateDiff;
+        }
+
+        return a.id - b.id;
       });
     }
   }
