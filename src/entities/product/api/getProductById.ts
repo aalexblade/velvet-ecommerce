@@ -40,29 +40,35 @@ interface DBProductResponse {
 export async function getProductById(id: string): Promise<Product | null> {
   const supabase = await createSupabaseServerClient();
 
-  // Перетворюємо string з URL у number для пошуку за int8 стовпчиком
   const numericId = Number(id);
   if (isNaN(numericId)) return null;
 
   const { data, error } = await supabase
     .from("products")
-    .select(`
+    .select(
+      `
       *,
       product_variants (*),
       product_images (*)
-    `)
+    `,
+    )
     .eq("id", numericId)
     .eq("is_active", true)
-    .single(); 
+    .single();
 
   if (error || !data) {
-    console.error(`Supabase getProductById failure for ID ${id}:`, error?.message);
+    console.error(
+      `Supabase getProductById failure for ID ${id}:`,
+      error?.message,
+    );
     return null;
   }
 
   const prod = data as unknown as DBProductResponse;
   const rawImages = prod.product_images || [];
-  const sortedImages = [...rawImages].sort((a, b) => a.sort_order - b.sort_order);
+  const sortedImages = [...rawImages].sort(
+    (a, b) => a.sort_order - b.sort_order,
+  );
 
   return {
     id: prod.id,
