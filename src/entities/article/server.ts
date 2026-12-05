@@ -1,10 +1,10 @@
 import "server-only";
 
-import { createSupabaseServerClient } from "@/shared/api/supabase/serverClient";
+import { createSupabasePublicServerClient } from "@/shared/api/supabase/publicServerClient";
 import { getArticles } from "./api/getArticles";
 import type { Article } from "./model/types";
 
 export const getArticlesServer = async (): Promise<Article[]> => {
-  const supabase = await createSupabaseServerClient();
+  const supabase = createSupabasePublicServerClient();
   return getArticles(supabase);
 };
