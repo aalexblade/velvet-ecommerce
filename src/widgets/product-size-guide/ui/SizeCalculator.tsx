@@ -8,13 +8,6 @@ export interface SizeCalculatorProps {
   onSizeCalculated?: (size: string) => void;
 }
 
-/**
- * SizeCalculator Widget
- *
- * Implements strict responsive ordering:
- * Mobile/Tablet (<lg): Header (1) -> Image (2) -> Form (3) in a single column.
- * Desktop (>=lg): Balanced two-column grid.
- */
 export const SizeCalculator: React.FC<SizeCalculatorProps> = ({
   onSizeCalculated,
 }) => {
