@@ -25,7 +25,7 @@ export const SizeCalculator: React.FC<SizeCalculatorProps> = ({
   return (
     <section className="w-full bg-background py-12 md:py-20 overflow-hidden">
       <div className="w-full max-w-7xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-20 items-start">
-        {/* 1. Header Text Group: Always top on mobile (order-1), Top-Right on Desktop--------  */}
+        {/* 1. Header Text Group: Always top on mobile (order-1), Top-Right on Desktop */}
         <div className="order-1 lg:col-start-2 lg:row-start-1 flex flex-col items-start text-left w-full">
           <h2 className="text-3xl md:text-4xl font-bold text-foreground mb-4 tracking-tight">
             Обери свій ідеальний розмір
