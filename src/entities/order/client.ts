@@ -1,3 +1,7 @@
 import "client-only";
 
-export { createOrder } from "./api/createOrder";
+export type {
+  CreateOrderInput,
+  CreateOrderItemInput,
+  CreateOrderResult,
+} from "./api/createOrder";
