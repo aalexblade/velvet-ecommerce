@@ -143,8 +143,8 @@ export function CheckoutForm() {
         },
       });
 
-      if (order?.id) {
-        setCreatedOrderId(order.id);
+      if (order?.orderId) {
+        setCreatedOrderId(order.orderId);
       }
 
       setIsSuccessModalOpen(true);
