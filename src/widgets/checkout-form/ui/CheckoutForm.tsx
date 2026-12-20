@@ -129,18 +129,6 @@ export function CheckoutForm() {
       const order = await submitCheckoutOrder({
         orderPayload,
         itemsPayload,
-        notification: {
-          firstName: formData.firstName,
-          lastName: formData.lastName,
-          phone: formData.phone,
-          city: formData.city,
-          warehouse: formData.warehouse,
-          paymentMethod: formData.paymentMethod,
-          totalPrice,
-          shippingCost,
-          grandTotal,
-          items,
-        },
       });
 
       if (order?.orderId) {
