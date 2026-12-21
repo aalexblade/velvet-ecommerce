@@ -2,26 +2,52 @@ import "server-only";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/shared/api/supabase/adminServerClient";
 
+const PAYMENT_METHODS = ["card", "cash"] as const;
+
+const uaPhoneSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/[\s()-]/g, ""))
+  .refine((value) => /^(?:\+?380|0)\d{9}$/.test(value), {
+    message: "INVALID_PHONE_FORMAT",
+  });
+
+const orderItemSchema = z.object({
+  variantId: z.number().int().positive(),
+  quantity: z.number().int().positive().max(50),
+});
+
 export const createOrderInputSchema = z.object({
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
-  phone: z.string().trim().min(7).max(32),
+  phone: uaPhoneSchema,
   city: z.string().trim().min(1).max(120),
   deliveryWarehouse: z.string().trim().min(1).max(200),
-  paymentMethod: z.string().trim().min(1).max(60),
+  paymentMethod: z.enum(PAYMENT_METHODS),
   items: z
-    .array(
-      z.object({
-        variantId: z.number().int().positive(),
-        quantity: z.number().int().positive().max(50),
-      }),
-    )
+    .array(orderItemSchema)
     .min(1)
-    .max(50),
+    .max(50)
+    .superRefine((items, ctx) => {
+      const seen = new Set<number>();
+
+      items.forEach((item, index) => {
+        if (seen.has(item.variantId)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "DUPLICATE_VARIANT_ID",
+            path: [index, "variantId"],
+          });
+          return;
+        }
+        seen.add(item.variantId);
+      });
+    }),
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
 export type CreateOrderItemInput = CreateOrderInput["items"][number];
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export interface CreateOrderResult {
   orderId: string;
@@ -29,6 +55,22 @@ export interface CreateOrderResult {
   shippingCost: number;
   grandTotal: number;
   status: string;
+}
+
+function mapRpcError(error: { code?: string; message: string }): Error {
+  const code = error.code ?? "";
+
+  if (code === "P0001" || error.message.includes("INSUFFICIENT_STOCK")) {
+    return new Error("INSUFFICIENT_STOCK");
+  }
+  if (code === "P0002" || error.message.includes("VARIANT_NOT_FOUND")) {
+    return new Error("VARIANT_NOT_FOUND");
+  }
+  if (code === "22023") {
+    return new Error("INVALID_ORDER_INPUT");
+  }
+
+  return new Error(`RPC_CREATE_ORDER_FAILED: ${error.message}`);
 }
 
 export async function createOrder(
@@ -51,13 +93,7 @@ export async function createOrder(
   });
 
   if (error) {
-    if (error.message.includes("INSUFFICIENT_STOCK")) {
-      throw new Error("INSUFFICIENT_STOCK");
-    }
-    if (error.message.includes("VARIANT_NOT_FOUND")) {
-      throw new Error("VARIANT_NOT_FOUND");
-    }
-    throw new Error(`RPC_CREATE_ORDER_FAILED: ${error.message}`);
+    throw mapRpcError(error);
   }
 
   const row = Array.isArray(data) ? data[0] : data;
