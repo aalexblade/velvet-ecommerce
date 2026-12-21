@@ -4,6 +4,15 @@ import type {
   CreateOrderPayload,
 } from "@/entities/order";
 
+type PaymentMethod = "card" | "cash";
+
+function toPaymentMethod(value: string): PaymentMethod {
+  if (value === "card" || value === "cash") {
+    return value;
+  }
+  throw new Error("INVALID_PAYMENT_METHOD");
+}
+
 interface SubmitCheckoutOrderParams {
   orderPayload: CreateOrderPayload;
   itemsPayload: CreateOrderItemPayload[];
@@ -19,7 +28,7 @@ export async function submitCheckoutOrder({
     phone: orderPayload.phone,
     city: orderPayload.city,
     deliveryWarehouse: orderPayload.delivery_warehouse,
-    paymentMethod: orderPayload.payment_method,
+    paymentMethod: toPaymentMethod(orderPayload.payment_method),
     items: itemsPayload.map((item) => ({
       variantId: Number(item.variant_id),
       quantity: item.quantity,
