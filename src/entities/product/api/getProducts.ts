@@ -37,7 +37,7 @@ const SELECT_QUERY = `
   categories (id, slug, parent_id),
   product_color_groups (
     *,
-    colors!fk_product_color_groups_colors (*),
+    colors!color_slug (*),
     product_images (*),
     product_variants (*)
   )
@@ -307,6 +307,9 @@ export async function getBestsellers(): Promise<Product[]> {
       details: error?.details,
       hint: error?.hint,
       code: error?.code,
+      status: (error as { status?: number } | null)?.status,
+      hasData: Boolean(data),
+      errorString: error ? String(error) : null,
       rawError: error,
     });
     return [];
