@@ -151,7 +151,7 @@ export function Footer() {
               </form>
             </div>
 
-            {/* Box 2: Core Directives */}
+            {/* Box 2: Core Directives-- */}
             <div className="flex flex-col gap-5">
               <h3 className="text-sm font-bold uppercase tracking-widest text-primary-foreground/90 font-sans">
                 {FOOTER_LINKS.main.title}
