@@ -123,7 +123,7 @@ export function Footer() {
 
           {/* Nav Links Column & Action Grid Architecture */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 lg:gap-16 items-start w-full">
-            {/* Box 1: Verified Newsletter Frame --*/}
+            {/* Box 1: Verified Newsletter Frame */}
             <div className="flex flex-col gap-5">
               <h3 className="text-sm font-bold uppercase tracking-widest text-primary font-sans">
                 Залишайся в курсі
