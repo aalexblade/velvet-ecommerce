@@ -11,6 +11,15 @@ const ALLOWED_ORDER_STATUSES: ReadonlyArray<AdminOrder["status"]> = [
   "cancelled",
 ];
 
+export {
+  createOrder,
+  createOrderInputSchema,
+  type CreateOrderInput,
+  type CreateOrderItemInput,
+  type CreateOrderResult,
+  type PaymentMethod,
+} from "./api/createOrder";
+
 async function requireAdminClient() {
   const supabase = await createSupabaseServerClient();
   const {
