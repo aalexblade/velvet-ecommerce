@@ -1,11 +1,10 @@
 "use client";
-
 import React, { useState, useMemo, useTransition } from "react";
 import Image from "next/image";
 import {
   fetchAdminOrdersServer,
   updateOrderStatusAction,
-} from "@/entities/order/server";
+} from "@/entities/order/api/adminOrderActions";
 import type { AdminOrder, AdminOrderItem } from "@/entities/order";
 import {
   Loader2,
@@ -18,7 +17,6 @@ import {
   Calendar,
   RefreshCw,
 } from "lucide-react";
-
 interface AdminOrdersClientProps {
   initialOrders: AdminOrder[];
 }
