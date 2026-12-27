@@ -24,6 +24,7 @@ export const createOrderInputSchema = z.object({
   city: z.string().trim().min(1).max(120),
   deliveryWarehouse: z.string().trim().min(1).max(200),
   paymentMethod: z.enum(PAYMENT_METHODS),
+  idempotencyKey: z.string().trim().uuid().optional(),
   items: z
     .array(orderItemSchema)
     .min(1)
@@ -55,6 +56,16 @@ export interface CreateOrderResult {
   shippingCost: number;
   grandTotal: number;
   status: string;
+  isDuplicate: boolean;
+}
+
+interface RpcCreateOrderRow {
+  order_id: string;
+  total_price: number | string;
+  shipping_cost: number | string;
+  grand_total: number | string;
+  status: string;
+  is_duplicate: boolean;
 }
 
 function mapRpcError(error: { code?: string; message: string }): Error {
@@ -90,13 +101,17 @@ export async function createOrder(
       variant_id: item.variantId,
       quantity: item.quantity,
     })),
+    p_idempotency_key: input.idempotencyKey ?? null,
   });
 
   if (error) {
     throw mapRpcError(error);
   }
 
-  const row = Array.isArray(data) ? data[0] : data;
+  const rows = (
+    Array.isArray(data) ? data : data ? [data] : []
+  ) as RpcCreateOrderRow[];
+  const row = rows[0];
   if (!row?.order_id) {
     throw new Error("RPC_CREATE_ORDER_EMPTY");
   }
@@ -107,5 +122,6 @@ export async function createOrder(
     shippingCost: Number(row.shipping_cost),
     grandTotal: Number(row.grand_total),
     status: String(row.status),
+    isDuplicate: Boolean(row.is_duplicate),
   };
 }
