@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -32,6 +32,27 @@ export function CheckoutForm() {
 
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
+
+  // Один ключ на поточну спробу оформлення замовлення (не змінюється при ретраях)
+  const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
+  const isInitializedRef = useRef(false);
+
+  const cartSignature = useMemo(
+    () =>
+      items
+        .map((item) => `${item.variantId}:${item.quantity}`)
+        .sort()
+        .join("|"),
+    [items],
+  );
+
+  useEffect(() => {
+    if (!isInitializedRef.current) {
+      isInitializedRef.current = true;
+      return;
+    }
+    idempotencyKeyRef.current = crypto.randomUUID();
+  }, [cartSignature]);
 
   const [formData, setFormData] = useState({
     firstName: "",
@@ -129,12 +150,15 @@ export function CheckoutForm() {
       const order = await submitCheckoutOrder({
         orderPayload,
         itemsPayload,
+        idempotencyKey: idempotencyKeyRef.current,
       });
 
       if (order?.orderId) {
         setCreatedOrderId(order.orderId);
       }
 
+      // Новий ключ для наступного замовлення
+      idempotencyKeyRef.current = crypto.randomUUID();
       setIsSuccessModalOpen(true);
     } catch (error: unknown) {
       if (error instanceof Error) {
