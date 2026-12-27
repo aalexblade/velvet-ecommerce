@@ -16,11 +16,13 @@ function toPaymentMethod(value: string): PaymentMethod {
 interface SubmitCheckoutOrderParams {
   orderPayload: CreateOrderPayload;
   itemsPayload: CreateOrderItemPayload[];
+  idempotencyKey?: string;
 }
 
 export async function submitCheckoutOrder({
   orderPayload,
   itemsPayload,
+  idempotencyKey,
 }: SubmitCheckoutOrderParams) {
   const result = await submitOrderAction({
     firstName: orderPayload.first_name,
@@ -29,6 +31,7 @@ export async function submitCheckoutOrder({
     city: orderPayload.city,
     deliveryWarehouse: orderPayload.delivery_warehouse,
     paymentMethod: toPaymentMethod(orderPayload.payment_method),
+    idempotencyKey,
     items: itemsPayload.map((item) => ({
       variantId: Number(item.variant_id),
       quantity: item.quantity,
