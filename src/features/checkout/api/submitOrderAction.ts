@@ -3,6 +3,7 @@
 import {
   createOrder,
   type CreateOrderInput,
+  type CreateOrderItemInput,
   type CreateOrderResult,
 } from "@/entities/order/server";
 
@@ -30,6 +31,11 @@ async function notifyTelegramOrder(
   const chatId = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) return;
 
+  const totalItems = input.items.reduce(
+    (acc: number, item: CreateOrderItemInput) => acc + item.quantity,
+    0,
+  );
+
   const lines = [
     "🛍 <b>Нове замовлення</b>",
     `ID: <code>${order.orderId}</code>`,
@@ -37,7 +43,7 @@ async function notifyTelegramOrder(
     `Телефон: <code>${escapeHtml(input.phone)}</code>`,
     `Доставка: ${escapeHtml(input.city)}, ${escapeHtml(input.deliveryWarehouse)}`,
     `Оплата: ${escapeHtml(input.paymentMethod)}`,
-    `Позицій: ${input.items.reduce((acc, i) => acc + i.quantity, 0)} шт.`,
+    `Позицій: ${totalItems} шт.`,
     `Разом до сплати: <b>${order.grandTotal} грн</b> (доставка: ${order.shippingCost} грн)`,
   ];
 
