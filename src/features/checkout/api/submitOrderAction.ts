@@ -4,7 +4,7 @@ import {
   createOrder,
   type CreateOrderInput,
   type CreateOrderResult,
-} from "@/entities/order/api/createOrder";
+} from "@/entities/order/server";
 
 export type SubmitOrderState =
   | { ok: true; order: CreateOrderResult }
@@ -24,7 +24,7 @@ function escapeHtml(value: string): string {
 
 async function notifyTelegramOrder(
   order: CreateOrderResult,
-  input: CreateOrderInput
+  input: CreateOrderInput,
 ): Promise<void> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
@@ -62,16 +62,18 @@ async function notifyTelegramOrder(
 }
 
 export async function submitOrderAction(
-  input: CreateOrderInput
+  input: CreateOrderInput,
 ): Promise<SubmitOrderState> {
   try {
     const order = await createOrder(input);
 
-    // Сповіщення не повинно відкочувати вже створене замовлення
-    try {
-      await notifyTelegramOrder(order, input);
-    } catch (notifyError) {
-      console.error("Telegram notify error", notifyError);
+    // Сповіщення не повинно відкочувати замовлення і не має дублюватися при ретраї
+    if (!order.isDuplicate) {
+      try {
+        await notifyTelegramOrder(order, input);
+      } catch (notifyError) {
+        console.error("Telegram notify error", notifyError);
+      }
     }
 
     return { ok: true, order };
@@ -82,14 +84,16 @@ export async function submitOrderAction(
       return {
         ok: false,
         code: "OUT_OF_STOCK",
-        message: "На жаль, одного з товарів уже немає в потрібній кількості на складі.",
+        message:
+          "На жаль, одного з товарів уже немає в потрібній кількості на складі.",
       };
     }
     if (msg === "VARIANT_NOT_FOUND") {
       return {
         ok: false,
         code: "UNAVAILABLE",
-        message: "Один із вибраних варіантів товару недоступний. Оновіть кошик.",
+        message:
+          "Один із вибраних варіантів товару недоступний. Оновіть кошик.",
       };
     }
     if (err instanceof Error && err.name === "ZodError") {
