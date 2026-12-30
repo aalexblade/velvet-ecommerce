@@ -1,1 +1,1 @@
-// Public API for user entity--
+// Public API for user entity
