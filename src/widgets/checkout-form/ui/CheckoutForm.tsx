@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -21,6 +21,11 @@ import {
 } from "@/features/checkout";
 import { CheckoutSuccessModal } from "./CheckoutSuccessModal";
 import { CheckoutOrderSummary } from "./CheckoutOrderSummary";
+
+type SubmissionAttempt = {
+  signature: string;
+  key: string;
+};
 
 export function CheckoutForm() {
   const router = useRouter();
@@ -43,9 +48,8 @@ export function CheckoutForm() {
     paymentMethod: "card",
   });
 
-  // Один ключ на поточну спробу та повний payload замовлення (не змінюється при ретраях)
-  const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
-  const lastSignatureRef = useRef<string | null>(null);
+  // Ключ створюється ледаче при першій відправці і прив'язується до останнього відправленого payload
+  const submissionAttemptRef = useRef<SubmissionAttempt | null>(null);
 
   const cartSignature = useMemo(
     () =>
@@ -55,40 +59,6 @@ export function CheckoutForm() {
         .join("|"),
     [items],
   );
-
-  const payloadSignature = useMemo(
-    () =>
-      JSON.stringify({
-        cart: cartSignature,
-        firstName: formData.firstName.trim(),
-        lastName: formData.lastName.trim(),
-        phone: formData.phone.trim(),
-        city: formData.city.trim(),
-        warehouse: formData.warehouse.trim(),
-        paymentMethod: formData.paymentMethod,
-      }),
-    [
-      cartSignature,
-      formData.firstName,
-      formData.lastName,
-      formData.phone,
-      formData.city,
-      formData.warehouse,
-      formData.paymentMethod,
-    ],
-  );
-
-  useEffect(() => {
-    if (lastSignatureRef.current === null) {
-      lastSignatureRef.current = payloadSignature;
-      return;
-    }
-
-    if (lastSignatureRef.current !== payloadSignature) {
-      lastSignatureRef.current = payloadSignature;
-      idempotencyKeyRef.current = crypto.randomUUID();
-    }
-  }, [payloadSignature]);
 
   const {
     cityInput,
@@ -140,8 +110,7 @@ export function CheckoutForm() {
 
   const handleCloseSuccessModal = () => {
     setIsSuccessModalOpen(false);
-    idempotencyKeyRef.current = crypto.randomUUID();
-    lastSignatureRef.current = null;
+    submissionAttemptRef.current = null;
     clearCart();
     router.push("/?ordered=true");
   };
@@ -175,10 +144,31 @@ export function CheckoutForm() {
         items,
       );
 
+      const payloadSignature = JSON.stringify({
+        cart: cartSignature,
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
+        phone: formData.phone.trim(),
+        city: formData.city.trim(),
+        warehouse: formData.warehouse.trim(),
+        paymentMethod: formData.paymentMethod,
+      });
+
+      const currentAttempt = submissionAttemptRef.current;
+      const idempotencyKey =
+        currentAttempt && currentAttempt.signature === payloadSignature
+          ? currentAttempt.key
+          : crypto.randomUUID();
+
+      submissionAttemptRef.current = {
+        signature: payloadSignature,
+        key: idempotencyKey,
+      };
+
       const order = await submitCheckoutOrder({
         orderPayload,
         itemsPayload,
-        idempotencyKey: idempotencyKeyRef.current,
+        idempotencyKey,
       });
 
       if (order?.orderId) {
