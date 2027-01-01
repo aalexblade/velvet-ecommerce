@@ -33,9 +33,19 @@ export function CheckoutForm() {
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
 
-  // Один ключ на поточну спробу оформлення замовлення (не змінюється при ретраях)
+  const [formData, setFormData] = useState({
+    firstName: "",
+    lastName: "",
+    phone: "+380",
+    city: "",
+    cityRef: "",
+    warehouse: "",
+    paymentMethod: "card",
+  });
+
+  // Один ключ на поточну спробу та повний payload замовлення (не змінюється при ретраях)
   const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
-  const isInitializedRef = useRef(false);
+  const lastSignatureRef = useRef<string | null>(null);
 
   const cartSignature = useMemo(
     () =>
@@ -46,23 +56,39 @@ export function CheckoutForm() {
     [items],
   );
 
+  const payloadSignature = useMemo(
+    () =>
+      JSON.stringify({
+        cart: cartSignature,
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
+        phone: formData.phone.trim(),
+        city: formData.city.trim(),
+        warehouse: formData.warehouse.trim(),
+        paymentMethod: formData.paymentMethod,
+      }),
+    [
+      cartSignature,
+      formData.firstName,
+      formData.lastName,
+      formData.phone,
+      formData.city,
+      formData.warehouse,
+      formData.paymentMethod,
+    ],
+  );
+
   useEffect(() => {
-    if (!isInitializedRef.current) {
-      isInitializedRef.current = true;
+    if (lastSignatureRef.current === null) {
+      lastSignatureRef.current = payloadSignature;
       return;
     }
-    idempotencyKeyRef.current = crypto.randomUUID();
-  }, [cartSignature]);
 
-  const [formData, setFormData] = useState({
-    firstName: "",
-    lastName: "",
-    phone: "+380",
-    city: "",
-    cityRef: "",
-    warehouse: "",
-    paymentMethod: "card",
-  });
+    if (lastSignatureRef.current !== payloadSignature) {
+      lastSignatureRef.current = payloadSignature;
+      idempotencyKeyRef.current = crypto.randomUUID();
+    }
+  }, [payloadSignature]);
 
   const {
     cityInput,
@@ -114,6 +140,8 @@ export function CheckoutForm() {
 
   const handleCloseSuccessModal = () => {
     setIsSuccessModalOpen(false);
+    idempotencyKeyRef.current = crypto.randomUUID();
+    lastSignatureRef.current = null;
     clearCart();
     router.push("/?ordered=true");
   };
@@ -157,8 +185,6 @@ export function CheckoutForm() {
         setCreatedOrderId(order.orderId);
       }
 
-      // Новий ключ для наступного замовлення
-      idempotencyKeyRef.current = crypto.randomUUID();
       setIsSuccessModalOpen(true);
     } catch (error: unknown) {
       if (error instanceof Error) {
